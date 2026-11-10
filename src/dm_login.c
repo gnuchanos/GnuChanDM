@@ -209,8 +209,7 @@ static void text_clipped(DmCore *core, int x, int baseline, const char *text,
     dm_draw_text(core, x, baseline, "...", font, colour);
 }
 
-static void draw_field(DmCore *core, DmField field, const char *label,
-                       const char *value, int length, int secret) {
+static void draw_field(DmCore *core, DmField field, const char *label) {
     const DmStyle *s = &core->style;
     int focused = (core->focus == (DmFocus)field);
     int x = core->field_box[field].x;
@@ -232,23 +231,74 @@ static void draw_field(DmCore *core, DmField field, const char *label,
                 + dm_draw_text_width(s->font_label, label, (int)strlen(label))
                 + padding;
 
-    if (length == 0) {
+    char display[DM_MAX_PASSWORD];
+    int display_length = dm_form_copy_display_text(core, field, display,
+                                                   sizeof(display));
+    if (display_length < 0) return;
+    if (display_length == 0 && !focused) {
         dm_draw_text(core, value_x, baseline, "...", s->font_field, s->text_muted);
         return;
     }
-    if (secret) {
-        char masked[DM_MAX_PASSWORD];
-        int count = 0;
-        for (int i = 0; i < length && count < (int)sizeof(masked) - 1; i++) {
-            if (((unsigned char)value[i] & 0xc0) != 0x80) {
-                masked[count++] = '*';
-            }
-        }
-        masked[count] = '\0';
-        dm_draw_text(core, value_x, baseline, masked, s->font_field, s->text);
-        return;
+
+    int value_room = x + w - padding - value_x;
+    if (value_room < 1) return;
+
+    int cursor = core->field_cursor[field];
+    if (cursor < 0) cursor = 0;
+    if (cursor > display_length) cursor = display_length;
+    int visible_start = 0;
+    while (visible_start < cursor &&
+           dm_draw_text_width(s->font_field, display + visible_start,
+                              cursor - visible_start) > value_room - 2) {
+        visible_start++;
     }
-    dm_draw_text(core, value_x, baseline, value, s->font_field, s->text);
+
+    int visible_end = visible_start;
+    while (visible_end < display_length &&
+           dm_draw_text_width(s->font_field, display + visible_start,
+                              visible_end - visible_start + 1) <= value_room - 2) {
+        visible_end++;
+    }
+
+    int selection_anchor = core->field_selection_anchor[field];
+    if (focused && selection_anchor != cursor) {
+        int selection_start = selection_anchor < cursor ? selection_anchor : cursor;
+        int selection_end = selection_anchor > cursor ? selection_anchor : cursor;
+        if (selection_start < visible_start) selection_start = visible_start;
+        if (selection_end > visible_end) selection_end = visible_end;
+        if (selection_start < selection_end) {
+            int left = value_x + dm_draw_text_width(
+                s->font_field, display + visible_start,
+                selection_start - visible_start);
+            int right = value_x + dm_draw_text_width(
+                s->font_field, display + visible_start,
+                selection_end - visible_start);
+            XSetForeground(core->display, core->gc, s->accent);
+            XFillRectangle(core->display, core->buffer, core->gc, left,
+                           baseline - (s->font_field ? s->font_field->ascent : 8),
+                           (unsigned int)(right - left),
+                           (unsigned int)((s->font_field ? s->font_field->ascent : 8) +
+                                          (s->font_field ? s->font_field->descent : 2)));
+        }
+    }
+
+    if (visible_end > visible_start) {
+        char visible[DM_MAX_PASSWORD];
+        int visible_length = visible_end - visible_start;
+        memcpy(visible, display + visible_start, (size_t)visible_length);
+        visible[visible_length] = '\0';
+        dm_draw_text(core, value_x, baseline, visible, s->font_field, s->text);
+    }
+
+    if (focused) {
+        int cursor_x = value_x + dm_draw_text_width(
+            s->font_field, display + visible_start, cursor - visible_start);
+        int top = baseline - (s->font_field ? s->font_field->ascent : 8);
+        int bottom = baseline + (s->font_field ? s->font_field->descent : 2);
+        XSetForeground(core->display, core->gc, s->text);
+        XDrawLine(core->display, core->buffer, core->gc, cursor_x, top,
+                  cursor_x, bottom);
+    }
 }
 
 /* A button's fill says two things at once: whether the keyboard is on it, and
@@ -367,8 +417,8 @@ static void login_draw(DmCore *core) {
                 core->panel_box.width, core->panel_box.height,
                 s->panel, s->panel_edge, 1);
 
-    draw_field(core, DM_FIELD_USERNAME, "user", core->username, core->username_length, 0);
-    draw_field(core, DM_FIELD_PASSWORD, "pass", core->password, core->password_length, 1);
+    draw_field(core, DM_FIELD_USERNAME, "user");
+    draw_field(core, DM_FIELD_PASSWORD, "pass");
 
     draw_button(core, core->button_box.x, core->button_box.y,
                 core->button_box.width, core->button_box.height, "sign in",

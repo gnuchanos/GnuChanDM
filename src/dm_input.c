@@ -100,6 +100,7 @@ static void key_press(DmCore *core, XKeyEvent *event) {
     KeySym keysym = NoSymbol;
     int length = XLookupString(event, buffer, (int)sizeof(buffer), &keysym, NULL);
     int shift = (event->state & ShiftMask) != 0;
+    int control = (event->state & ControlMask) != 0;
 
     switch (keysym) {
     case XK_Return:
@@ -115,20 +116,50 @@ static void key_press(DmCore *core, XKeyEvent *event) {
         else       dm_form_focus_next(core);
         return;
 
-    /* The arrows are the same movement by another name: on a screen of
-       vertical controls, down and Tab mean the same thing. */
+    /* Up and Down always navigate the form. Left and Right edit text while a
+       field is focused; on other controls they retain their navigation role. */
     case XK_Down:
-    case XK_Right:
         dm_form_focus_next(core);
         return;
     case XK_Up:
-    case XK_Left:
         dm_form_focus_prev(core);
         return;
 
+    case XK_Left:
+        if (dm_focus_is_field(core->focus)) {
+            dm_form_cursor_left(core, control);
+        } else {
+            dm_form_focus_prev(core);
+        }
+        return;
+    case XK_Right:
+        if (dm_focus_is_field(core->focus)) {
+            dm_form_cursor_right(core, control);
+        } else {
+            dm_form_focus_next(core);
+        }
+        return;
+
+    case XK_Home:
+        dm_form_cursor_home(core);
+        return;
+    case XK_End:
+        dm_form_cursor_end(core);
+        return;
     case XK_BackSpace:
         dm_form_backspace(core);
         return;
+    case XK_Delete:
+        dm_form_delete(core);
+        return;
+
+    case XK_a:
+    case XK_A:
+        if (control) {
+            dm_form_select_all(core);
+            return;
+        }
+        break;
 
     case XK_Escape:
         /* Escape closes the session list first, then clears the form: a list
@@ -140,8 +171,7 @@ static void key_press(DmCore *core, XKeyEvent *event) {
             return;
         }
         dm_form_clear_password(core);
-        core->username[0] = '\0';
-        core->username_length = 0;
+        dm_form_clear_username(core);
         core->focus = DM_FOCUS_USERNAME;
         dm_form_set_message(core, NULL, 0);
         return;
@@ -159,7 +189,7 @@ static void key_press(DmCore *core, XKeyEvent *event) {
         break;
     }
 
-    if (length > 0 && !(event->state & ControlMask)) {
+    if (length > 0 && !control) {
         int available;
         if (core->focus == DM_FOCUS_USERNAME) {
             available = DM_MAX_USERNAME - 1 - core->username_length;
@@ -171,11 +201,10 @@ static void key_press(DmCore *core, XKeyEvent *event) {
         if (length > available) {
             return;
         }
-        if (core->focus == DM_FOCUS_USERNAME) {
-            for (int i = 0; i < length; i++) {
-                if ((unsigned char)buffer[i] >= 0x80) {
-                    return;
-                }
+        for (int i = 0; i < length; i++) {
+            unsigned char character = (unsigned char)buffer[i];
+            if (character < 0x20 || character > 0x7e) {
+                return;
             }
         }
         for (int i = 0; i < length; i++) {

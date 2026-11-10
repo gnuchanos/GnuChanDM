@@ -88,12 +88,14 @@ RIVAL_SERVICES = (
 SOURCES = (
     "dm_config_parser.c", "dm_config.c",
     "dm_style.c", "dm_core.c", "dm_form.c", "dm_draw.c", "dm_login.c",
-    "dm_input.c", "dm_auth.c", "dm_sessions.c", "dm_session.c", "dm_power.c",
+    "dm_input.c", "dm_numlock.c", "dm_auth.c", "dm_sessions.c",
+    "dm_session.c", "dm_power.c",
     "gnuchan_lang.c",
     "GnuChanDM.c",
 )
 HEADERS = ("dm_module.h", "dm_config.h", "dm_config_parser.h",
-           "dm_style.h", "dm_sessions.h", "dm_core.h", "gnuchan_lang.h")
+           "dm_style.h", "dm_sessions.h", "dm_core.h", "dm_numlock.h",
+           "gnuchan_lang.h")
 
 # The settings script, installed into the user's own config directory. The
 # greeter reads it from there — see dm_config_path() in dm_config.c — so a

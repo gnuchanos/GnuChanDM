@@ -28,6 +28,16 @@ so the root-run greeter reads the settings GnuChanSettings edits.
 The makefile takes an action as its first argument: `install` (the default),
 `build` and `uninstall`.
 
+The greeter enables Num Lock when it starts. In either text field, Left/Right
+move the cursor, Ctrl+Left/Right move between words, Home/End jump to the ends,
+Backspace/Delete edit around the cursor, and Ctrl+A selects the field contents.
+Tab and Up/Down continue to move between controls. Input is restricted to
+printable ASCII, so editing positions are always complete character boundaries;
+non-ASCII characters are ignored.
+
+Focused tests can be run with `sh tests/run-tests.sh` from WSL. The Num Lock
+runtime test uses `xvfb-run`.
+
 ## Dependencies
 
 The makefile probes for these headers and installs the matching package when one

@@ -116,6 +116,8 @@ struct DmCore {
     char password[DM_MAX_PASSWORD];
     int  username_length;
     int  password_length;
+    int  field_cursor[DM_FIELD_COUNT];
+    int  field_selection_anchor[DM_FIELD_COUNT];
     DmFocus focus;
 
     /* A message under the fields: an error after a failed login, or the host
@@ -196,11 +198,22 @@ int  dm_register(DmCore *core, const DmModule *module);
 
 /* --- the state every module reads and writes ------------------------------ */
 
-/* Append a character to the focused field, ignoring a control character. */
+/* Insert printable ASCII into the focused field, replacing any selection. */
 void dm_form_type(DmCore *core, char character);
 
-/* Remove the last character of the focused field, if any. */
+/* Delete backwards or forwards in the focused field. */
 void dm_form_backspace(DmCore *core);
+void dm_form_delete(DmCore *core);
+void dm_form_cursor_left(DmCore *core, int by_word);
+void dm_form_cursor_right(DmCore *core, int by_word);
+void dm_form_cursor_home(DmCore *core);
+void dm_form_cursor_end(DmCore *core);
+void dm_form_select_all(DmCore *core);
+void dm_form_clear_username(DmCore *core);
+
+/* Copy the text safe to draw: the password is returned as asterisks. */
+int dm_form_copy_display_text(const DmCore *core, DmField field,
+                              char *out, size_t capacity);
 
 /* Move the keyboard to the next control, wrapping around. The controls are
    the two fields and then the buttons, so tab reaches the sign-in and power
@@ -215,8 +228,7 @@ int dm_focus_is_field(DmFocus focus);
 /* Put a message under the fields and redraw. An empty message clears it. */
 void dm_form_set_message(DmCore *core, const char *message, int is_error);
 
-/* Wipe the password and its length. Called when a login fails or finishes, so
-   the password does not sit in memory longer than it has to. */
+/* Wipe the password and its editing state when a login fails or finishes. */
 void dm_form_clear_password(DmCore *core);
 
 /* --- the module entry points, one per file -------------------------------- */

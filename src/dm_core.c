@@ -22,6 +22,7 @@
 #include <unistd.h>
 
 #include <X11/cursorfont.h>
+#include "dm_numlock.h"
 /* XCreateImage, XPutPixel, XPutImage and XDestroyImage live here rather than
    in Xlib.h, which does not pull this in on its own. */
 #include <X11/Xutil.h>
@@ -400,6 +401,9 @@ static void core_run(const char *program, char *const argv[]) {
 void dm_core_wake_screen(DmCore *core) {
     if (!core->display) {
         return;
+    }
+    if (!dm_numlock_enable(core->display)) {
+        fprintf(stderr, "gnuchandm: could not enable Num Lock\n");
     }
 
     /* The screensaver is the server's own idea of "the user has stopped
