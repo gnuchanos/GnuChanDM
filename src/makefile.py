@@ -103,7 +103,7 @@ HEADERS = ("dm_module.h", "dm_config.h", "dm_config_parser.h",
 # Without this step the greeter runs on the palette compiled into dm_style.c,
 # which is the same colours but not the ones the shipped file describes, and
 # an edit to that file would do nothing because nothing would be reading it.
-CONFIG_SOURCE = ROOT / "GnuChanDM_config" / "GnuChanDM.conf"
+CONFIG_SOURCE = ROOT / "config" / "config.conf"
 CONFIG_DIR_NAME = "GnuChanDM"
 CONFIG_FILE_NAME = "GnuChanDM.conf"
 
@@ -451,7 +451,7 @@ WantedBy=graphical.target
 def greeter_entry() -> str:
     return "\n".join([
         "[Desktop Entry]",
-        "Name=GnuChanDM",
+        "Name=GnuChan DM",
         "Comment=GnuchanOS login screen",
         f"Exec={BIN_DIR / PROGRAM}",
         f"TryExec={BIN_DIR / PROGRAM}",
@@ -463,7 +463,7 @@ def greeter_entry() -> str:
 def session_entry() -> str:
     return "\n".join([
         "[Desktop Entry]",
-        "Name=GnuChanWM",
+        "Name=GnuChan WM",
         "Comment=GnuchanOS window manager",
         f"Exec={BIN_DIR / 'GnuChanWM'}",
         f"TryExec={BIN_DIR / 'GnuChanWM'}",

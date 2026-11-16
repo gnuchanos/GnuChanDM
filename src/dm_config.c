@@ -107,7 +107,7 @@ static int path_is_readable(const char *path) {
  *   ~/.config/...         the same location for a session that never set
  *                         XDG_CONFIG_HOME.
  *
- *   GnuChanDM_config/...  the copy the SOURCE TREE ships, relative to where
+ *   src/config/config.conf the copy the SOURCE TREE ships, relative to where
  *                         the greeter was started.
  *
  * That last entry is the whole reason it is relative. A greeter started by
@@ -182,6 +182,10 @@ char *dm_config_path(char *buffer, unsigned int size) {
        second spelling is the path from the repository root, so starting the
        greeter from the top of the tree finds it as well. */
     static const char *TREE_PATHS[] = {
+        "src/config/config.conf",
+        "config/config.conf",
+        "GnuChanDM/src/config/config.conf",
+        /* Older source-tree layouts remain readable for existing checkouts. */
         "GnuChanDM_config/GnuChanDM.conf",
         "gnuchan_softwares/gcl_DM/GnuChanDM_config/GnuChanDM.conf",
         "GnuChanDM_config/GnuChanDM.py",

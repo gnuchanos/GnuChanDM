@@ -138,7 +138,7 @@ void dm_config_defaults(DmConfig *config);
      $GCL_DM_CONFIG                         a file named outright
      $XDG_CONFIG_HOME/GnuChanDM/GnuChanDM.conf
      ~/.config/GnuChanDM/GnuChanDM.conf
-     GnuChanDM_config/GnuChanDM.conf       the copy the source tree ships
+     src/config/config.conf               the copy the source tree ships
 
    The user's own ~/.config comes first of the fixed places, which is where the
    installer writes and where a login screen's settings belong. The tree's copy
