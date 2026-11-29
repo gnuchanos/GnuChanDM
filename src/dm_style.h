@@ -20,7 +20,7 @@ typedef struct DmStyle {
     unsigned long panel;         /* #32143f - the login panel              */
     unsigned long panel_edge;    /* #7b2cbf - the line around the panel    */
     unsigned long field;         /* #241033 - an input field, unfocused    */
-    unsigned long field_focus;   /* #3a1a52 - the field being typed in     */
+    unsigned long field_focus;   /* #241033 - the field being typed in     */
     unsigned long text;          /* #e0c3fc - normal text                  */
     unsigned long text_muted;    /* #9d7bba - labels and hints             */
     unsigned long accent;        /* #c77dff - the sign-in button, focus    */

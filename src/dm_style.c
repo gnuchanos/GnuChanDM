@@ -134,7 +134,7 @@ int dm_style_load(DmStyle *style, Display *display, int screen,
         c ? pick(c->field, "#241033") : "#241033",
         BlackPixel(display, screen));
     style->field_focus = colour(style, display, screen,
-        c ? pick(c->field_focus, "#3a1a52") : "#3a1a52",
+        c ? pick(c->field_focus, "#241033") : "#241033",
         BlackPixel(display, screen));
     style->text = colour(style, display, screen,
         c ? pick(c->text, "#e0c3fc") : "#e0c3fc",

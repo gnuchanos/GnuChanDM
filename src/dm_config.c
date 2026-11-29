@@ -447,6 +447,40 @@ static void read_statement(DmConfig *config, const DmStatement *statement) {
 
 /* --- the read ------------------------------------------------------------- */
 
+
+static void apply_system_theme(DmConfig *config) {
+    typedef struct { const char *name; const char *bg; const char *panel; const char *edge; const char *field; const char *focus; const char *text; const char *muted; const char *accent; const char *adim; } P;
+    static const P presets[] = {
+        {"Purple","#1a0b2e","#241033","#7b2cbf","#2d1b3d","#32143f","#e0c3fc","#9d7bba","#c77dff","#7b2cbf"},
+        {"Black","#101010","#202020","#666666","#292929","#383838","#f5f5f5","#b8b8b8","#c4c4c4","#666666"},
+        {"White","#ffffff","#e8e8e8","#666666","#ffffff","#d4d4d4","#171717","#5a5a5a","#414141","#666666"},
+        {"Gray","#101010","#202020","#666666","#292929","#383838","#f5f5f5","#b8b8b8","#a0a0a0","#666666"},
+        {"Blue","#161e27","#27323f","#5e82aa","#303c4b","#40566f","#ebf0f5","#a4b4c6","#55a5ff","#5e82aa"},
+        {"Green","#17231a","#28382c","#61966f","#314435","#41634a","#ebf2ed","#a5bdab","#5bd27a","#61966f"},
+        {"Orange","#271e16","#3f3127","#aa7e5d","#4b3b2f","#6f543f","#f5efeb","#c6b2a3","#ff9c52","#aa7e5d"},
+        {"Yellow","#252214","#3b3623","#a09053","#47412c","#695f39","#f4f2e9","#c1ba9f","#e7c43c","#a09053"},
+        {"Red","#27181a","#3f292c","#aa666e","#4b3235","#6f4449","#f5eced","#c6a7ab","#ff6678","#aa666e"},
+        {"Pink","#271a20","#3f2c35","#aa6e8a","#4b353f","#6f495b","#f5edf1","#c6abb7","#ff78b7","#aa6e8a"},
+    };
+    char sys[1024]; const char *xdg=getenv("XDG_CONFIG_HOME"), *home=getenv("HOME");
+    if(xdg&&*xdg) snprintf(sys,sizeof(sys),"%s/GnuChanSettings/system.conf",xdg);
+    else if(home&&*home) snprintf(sys,sizeof(sys),"%s/.config/GnuChanSettings/system.conf",home);
+    else return;
+    FILE *f=fopen(sys,"r"); if(!f) return; char line[512],name[64]="Purple";
+    while(fgets(line,sizeof(line),f)){char *q=line; while(*q==' '||*q=='\t')q++; if(strncmp(q,"ThemeColor",10)!=0) continue; char *eq=strchr(q,'='); if(!eq) continue; char *v=eq+1; while(*v==' '||*v=='\t'||*v=='"'||*v=='\'')v++; size_t n=strcspn(v," \t\r\n\"'#;,"); if(n>0&&n<sizeof(name)){memcpy(name,v,n);name[n]='\0';} break;}
+    fclose(f);
+    for(size_t i=0;i<sizeof(presets)/sizeof(presets[0]);i++){ if(strcmp(presets[i].name,name)!=0) continue;
+        snprintf(config->background,sizeof(config->background),"%s",presets[i].bg);
+        snprintf(config->panel,sizeof(config->panel),"%s",presets[i].panel);
+        snprintf(config->panel_edge,sizeof(config->panel_edge),"%s",presets[i].edge);
+        snprintf(config->field,sizeof(config->field),"%s",presets[i].field);
+        snprintf(config->field_focus,sizeof(config->field_focus),"%s",presets[i].focus);
+        snprintf(config->text,sizeof(config->text),"%s",presets[i].text);
+        snprintf(config->text_muted,sizeof(config->text_muted),"%s",presets[i].muted);
+        snprintf(config->accent,sizeof(config->accent),"%s",presets[i].accent);
+        snprintf(config->accent_dim,sizeof(config->accent_dim),"%s",presets[i].adim);
+        return; }
+}
 int dm_config_load(DmConfig *config, const char *path) {
     if (!config || !path || path[0] == '\0') {
         return -1;
@@ -471,6 +505,7 @@ int dm_config_load(DmConfig *config, const char *path) {
         read_statement(config, &statements[i]);
     }
     dm_config_statements_free(statements, count);
+    apply_system_theme(config);
     return 0;
 }
 
