@@ -365,7 +365,9 @@ else
         fi
         if ! kill -0 "$Xorg_pid" 2>/dev/null; then
             echo "gnuchandm: the X server exited; see $LOG" >&2
-            exit 1
+            echo "gnuchandm: X failed; falling back to tty1 login (see $LOG)" >/dev/console 2>/dev/null || true
+            chvt 1 >/dev/null 2>&1 || true
+            exec /sbin/agetty --noclear --autologin gnuchanos tty1 linux
         fi
         sleep 0.2
     done
@@ -376,7 +378,9 @@ else
     if [ "$ready" -ne 1 ]; then
         echo "gnuchandm: the X server on $DISPLAY never became ready" >&2
         kill "$Xorg_pid" 2>/dev/null || true
-        exit 1
+        echo "gnuchandm: X not ready; falling back to tty1 login (see $LOG)" >/dev/console 2>/dev/null || true
+        chvt 1 >/dev/null 2>&1 || true
+        exec /sbin/agetty --noclear --autologin gnuchanos tty1 linux
     fi
 
     # The console is put on the terminal the server actually took, read back
@@ -392,7 +396,16 @@ else
 fi
 
 export DISPLAY
-exec {BIN_DIR / PROGRAM}
+tries=0
+while [ "$tries" -lt 3 ]; do
+    "{BIN_DIR / PROGRAM}" || true
+    tries=$((tries + 1))
+    echo "gnuchandm: greeter exited (attempt $tries), restarting..." >&2
+    sleep 1
+done
+echo "gnuchandm: greeter failed repeatedly; falling back to tty1 login" >/dev/console 2>&1 || true
+chvt 1 >/dev/null 2>&1 || true
+exec /sbin/agetty --noclear --autologin gnuchanos tty1 linux
 """
 
 
@@ -413,11 +426,9 @@ def service_text() -> str:
 Description=GnuChanOS Display Manager
 Documentation=file:{LAUNCHER}
 
-# A display manager and tty1 getty are mutually exclusive on a real Linux boot.
-# If both own the same VT, the X server cannot reclaim the console cleanly and
-# the login screen never becomes the active graphical session.
-Conflicts=getty@tty1.service autovt@tty1.service
-After=systemd-user-sessions.service systemd-udev-settle.service
+# Keep tty1 getty available as a fallback so a failed graphical start never
+# leaves the machine on a black screen.
+After=systemd-user-sessions.service systemd-udev-settle.service getty@tty1.service
 Before=display-manager.service
 
 # A greeter that cannot start — no usable X server, a broken configuration —
