@@ -24,7 +24,7 @@
 #include "dm_core.h"
 #include "gnuchan_lang.h"
 
-#define GNUCHANDM_VERSION "0.1.0"
+#define GNUCHANDM_VERSION "1.1"
 
 static const char *LOG_PATH = "/tmp/gnuchandm.log";
 

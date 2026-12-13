@@ -30,3 +30,7 @@ Thumbs.db
 .idea/
 nul
 *.pyo
+
+# Common artifacts
+*.obj
+*.debug

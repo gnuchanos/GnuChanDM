@@ -11,6 +11,11 @@ cc -std=c11 -Wall -Wextra -Werror -I"$root/src" \
     -o "$build/test_dm_form"
 "$build/test_dm_form"
 
+cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections \
+    -I"$root/src" "$root/tests/test_xauthority_install.c" \
+    -Wl,--gc-sections -o "$build/test_xauthority_install"
+"$build/test_xauthority_install" "$build"
+
 cc -std=c11 -Wall -Wextra -Werror -I"$root/src" \
     "$root/tests/test_numlock.c" "$root/src/dm_numlock.c" -lX11 \
     -o "$build/test_numlock"

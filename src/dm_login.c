@@ -184,6 +184,23 @@ static void box_text_centred(DmCore *core, int x, int y, int width, int height,
     dm_draw_text(core, x + (width - text_width) / 2, baseline, text, font, colour);
 }
 
+static void draw_bevel(DmCore *core, int x, int y, int width, int height,
+                       unsigned long upper_left, unsigned long lower_right) {
+    if (width < 2 || height < 2) {
+        return;
+    }
+    XSetForeground(core->display, core->gc, upper_left);
+    XDrawLine(core->display, core->buffer, core->gc, x, y,
+              x + width - 1, y);
+    XDrawLine(core->display, core->buffer, core->gc, x, y,
+              x, y + height - 1);
+    XSetForeground(core->display, core->gc, lower_right);
+    XDrawLine(core->display, core->buffer, core->gc, x, y + height - 1,
+              x + width - 1, y + height - 1);
+    XDrawLine(core->display, core->buffer, core->gc, x + width - 1, y,
+              x + width - 1, y + height - 1);
+}
+
 /* Text shortened to fit, ending in an ellipsis. A session name is written by
    whoever installed the session and can be any length; a fixed box means the
    name has to give, not the box. */
@@ -220,6 +237,8 @@ static void draw_field(DmCore *core, DmField field, const char *label) {
     unsigned long fill = focused ? s->field_focus : s->field;
     unsigned long edge = focused ? s->accent : s->panel_edge;
     dm_draw_box(core, x, y, w, h, fill, edge, focused ? 2 : 1);
+    draw_bevel(core, x + 1, y + 1, w - 2, h - 2,
+               s->background, s->panel_edge);
 
     int padding = 10;
     int ascent = s->font_field ? s->font_field->ascent : 8;
@@ -312,6 +331,8 @@ static void draw_button(DmCore *core, int x, int y, int w, int h,
     unsigned long edge = focused ? s->text : s->panel_edge;
 
     dm_draw_box(core, x, y, w, h, fill, edge, focused ? 2 : 1);
+    draw_bevel(core, x + 1, y + 1, w - 2, h - 2,
+               s->text_muted, s->background);
     box_text_centred(core, x, y, w, h, label, s->font_label, s->text);
 }
 
@@ -416,6 +437,9 @@ static void login_draw(DmCore *core) {
     dm_draw_box(core, core->panel_box.x, core->panel_box.y,
                 core->panel_box.width, core->panel_box.height,
                 s->panel, s->panel_edge, 1);
+    draw_bevel(core, core->panel_box.x + 1, core->panel_box.y + 1,
+               core->panel_box.width - 2, core->panel_box.height - 2,
+               s->text_muted, s->background);
 
     draw_field(core, DM_FIELD_USERNAME, "user");
     draw_field(core, DM_FIELD_PASSWORD, "pass");

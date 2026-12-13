@@ -25,7 +25,9 @@
  * manager: a machine with several sessions installed offers all of them, and
  * the one that starts is the one that was chosen.
  */
+#define _GNU_SOURCE
 #include <errno.h>
+#include <fcntl.h>
 #include <grp.h>
 #include <pwd.h>
 #include <signal.h>
@@ -85,43 +87,208 @@ static const char *greeter_auth_file(void) {
     return path;
 }
 
-/* Merge the greeter's cookie into the user's file, then hand the file to the
-   user. `xauth merge` copies every cookie the greeter holds, which is exactly
-   the set the user needs, and leaves the user's other entries alone.
- *
- * The chown is the part that matters: xauth ran as root, so the file it wrote
- * is root's, and a cookie the user may not read is a cookie the user does not
- * have. Without this the session starts, cannot open the display, and exits
- * immediately — which looks like a black screen and then the login screen
- * again. */
-static void install_x_cookie(const struct passwd *user, const char *home,
-                             const char *display) {
-    if (!display || !display[0]) return;
+static int copy_fd_contents(int source, int destination) {
+    char buffer[8192];
+    off_t offset = 0;
+    for (;;) {
+        ssize_t count = pread(source, buffer, sizeof(buffer), offset);
+        if (count < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (count == 0) return 0;
+        ssize_t written = 0;
+        while (written < count) {
+            ssize_t result = write(destination, buffer + written,
+                                   (size_t)(count - written));
+            if (result < 0) {
+                if (errno == EINTR) continue;
+                return -1;
+            }
+            written += result;
+        }
+        offset += count;
+    }
+}
 
-    char auth_path[4096];
-    snprintf(auth_path, sizeof(auth_path), "%s/.Xauthority", home);
+/* Install bytes prepared in a root-private staging file. The destination is
+   always a newly-created inode; ownership and mode changes are descriptor
+   operations, never pathname operations. */
+static int install_auth_file_fd(int home_fd, int staged_fd, uid_t uid, gid_t gid) {
+    for (int attempt = 0; attempt < 16; attempt++) {
+        if (unlinkat(home_fd, ".Xauthority", 0) != 0 && errno != ENOENT) {
+            return -1;
+        }
 
-    const char *xauth = access("/usr/bin/xauth", X_OK) == 0 ? "/usr/bin/xauth" : "xauth";
+        int auth_fd = openat(home_fd, ".Xauthority",
+                             O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW |
+                                 O_CLOEXEC,
+                             S_IRUSR | S_IWUSR);
+        if (auth_fd < 0) {
+            if (errno == EEXIST) continue;
+            return -1;
+        }
 
+        int result = copy_fd_contents(staged_fd, auth_fd);
+        if (result == 0 && fchown(auth_fd, uid, gid) != 0) result = -1;
+        if (result == 0 && fchmod(auth_fd, S_IRUSR | S_IWUSR) != 0) result = -1;
+        int saved_errno = errno;
+        close(auth_fd);
+        errno = saved_errno;
+        return result;
+    }
+    errno = EBUSY;
+    return -1;
+}
+
+static int merge_xauth_stage(int stage_directory_fd,
+                             const char *stage_directory,
+                             const char *stage_name,
+                             const char *source_auth,
+                             int *stage_fd) {
+    char stage_path[4096];
+    int path_length = snprintf(stage_path, sizeof(stage_path), "%s/%s",
+                               stage_directory, stage_name);
+    if (path_length < 0 || (size_t)path_length >= sizeof(stage_path)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+
+    const char *xauth = access("/usr/bin/xauth", X_OK) == 0
+                            ? "/usr/bin/xauth" : "xauth";
     pid_t pid = fork();
     if (pid == 0) {
-        execlp(xauth, xauth, "-f", auth_path, "merge", greeter_auth_file(),
+        execlp(xauth, xauth, "-f", stage_path, "merge", source_auth,
                (char *)NULL);
         _exit(127);
     }
-    if (pid > 0) {
-        int status = 0;
-        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) { /* retry */ }
-    } else {
-        fprintf(stderr, "gnuchandm: cannot start xauth: %s\n", strerror(errno));
+    if (pid < 0) {
+        return -1;
     }
 
-    /* Give the file to the user, and nobody else. */
-    if (chown(auth_path, user->pw_uid, user->pw_gid) != 0) {
-        fprintf(stderr, "gnuchandm: cannot give %s to %s: %s\n",
-                auth_path, user->pw_name, strerror(errno));
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno == EINTR) {
+            continue;
+        }
+        return -1;
     }
-    chmod(auth_path, S_IRUSR | S_IWUSR);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        errno = EIO;
+        return -1;
+    }
+
+    close(*stage_fd);
+    *stage_fd = -1;
+    int merged_fd = openat(stage_directory_fd, stage_name,
+                           O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (merged_fd < 0) {
+        return -1;
+    }
+
+    struct stat merged_info;
+    struct stat directory_info;
+    if (fstat(merged_fd, &merged_info) != 0 ||
+        fstat(stage_directory_fd, &directory_info) != 0) {
+        int saved_errno = errno;
+        close(merged_fd);
+        errno = saved_errno;
+        return -1;
+    }
+    if (!S_ISREG(merged_info.st_mode) ||
+        merged_info.st_uid != directory_info.st_uid ||
+        merged_info.st_nlink != 1) {
+        close(merged_fd);
+        errno = EPERM;
+        return -1;
+    }
+
+    *stage_fd = merged_fd;
+    return 0;
+}
+
+/* Merge the greeter's cookie into a root-private staging file, then install a
+   fresh user-owned file. `xauth merge` preserves any existing user cookies. */
+static int install_x_cookie(const struct passwd *user, const char *home,
+                            const char *display) {
+    if (!display || !display[0]) {
+        errno = EINVAL;
+        fprintf(stderr, "gnuchandm: cannot install Xauthority without DISPLAY\n");
+        return -1;
+    }
+
+    int home_fd = open(home, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (home_fd < 0) {
+        fprintf(stderr, "gnuchandm: cannot open home for %s: %s\n",
+                user->pw_name, strerror(errno));
+        return -1;
+    }
+
+    int run_fd = open("/run", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    struct stat run_info;
+    if (run_fd < 0 || fstat(run_fd, &run_info) != 0 ||
+        !S_ISDIR(run_info.st_mode) || run_info.st_uid != 0 ||
+        (run_info.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
+        fprintf(stderr, "gnuchandm: cannot open private Xauthority staging directory\n");
+        if (run_fd >= 0) close(run_fd);
+        close(home_fd);
+        errno = EPERM;
+        return -1;
+    }
+
+    char stage_name[80];
+    int stage_fd = -1;
+    for (unsigned int attempt = 0; attempt < 32; attempt++) {
+        snprintf(stage_name, sizeof(stage_name), "gnuchandm-xauth-%ld-%u",
+                 (long)getpid(), attempt);
+        stage_fd = openat(run_fd, stage_name,
+                          O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                          S_IRUSR | S_IWUSR);
+        if (stage_fd >= 0 || errno != EEXIST) break;
+    }
+    if (stage_fd < 0) {
+        fprintf(stderr, "gnuchandm: cannot create Xauthority staging file: %s\n",
+                strerror(errno));
+        close(run_fd);
+        close(home_fd);
+        return -1;
+    }
+
+    int result = -1;
+    struct stat existing;
+    int old_fd = openat(home_fd, ".Xauthority",
+                        O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (old_fd >= 0) {
+        if (fstat(old_fd, &existing) == 0 && S_ISREG(existing.st_mode) &&
+            existing.st_uid == user->pw_uid && existing.st_nlink == 1) {
+            if (copy_fd_contents(old_fd, stage_fd) != 0) {
+                close(old_fd);
+                goto cleanup;
+            }
+        }
+        close(old_fd);
+    }
+
+    if (merge_xauth_stage(run_fd, "/run", stage_name,
+                          greeter_auth_file(), &stage_fd) != 0) {
+        fprintf(stderr, "gnuchandm: xauth could not merge the display cookie: %s\n",
+                strerror(errno));
+        goto cleanup;
+    }
+
+    if (install_auth_file_fd(home_fd, stage_fd, user->pw_uid, user->pw_gid) != 0) {
+        fprintf(stderr, "gnuchandm: cannot install Xauthority for %s: %s\n",
+                user->pw_name, strerror(errno));
+        goto cleanup;
+    }
+    result = 0;
+
+cleanup:
+    if (stage_fd >= 0) close(stage_fd);
+    unlinkat(run_fd, stage_name, 0);
+    close(run_fd);
+    close(home_fd);
+    return result;
 }
 
 /* Wait, briefly, for a path to appear.
@@ -252,7 +419,9 @@ int dm_session_start(DmCore *core, const char *username) {
     char auth_path[4096];
     snprintf(auth_path, sizeof(auth_path), "%s/.Xauthority", home);
 
-    install_x_cookie(user, home, display);
+    if (install_x_cookie(user, home, display) != 0) {
+        return -1;
+    }
 
     /* Nothing the greeter draws from here on belongs on the screen: it is
        handing the display over. */
